@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/simonhauck/keycloak-outline-group-sync/compare/v0.2.0...v0.3.0) (2027-01-01)
+
+
+### Features
+
+* report failed Sync Runs through a container health check ([#30](https://github.com/simonhauck/keycloak-outline-group-sync/issues/30)) ([c5c1435](https://github.com/simonhauck/keycloak-outline-group-sync/commit/c5c14353f838b6633498b9c974f1cc03e85e37de))
+
 ## [0.2.0](https://github.com/simonhauck/keycloak-outline-group-sync/compare/v0.1.0...v0.2.0) (2026-10-13)
 
 
