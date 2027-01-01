@@ -15,4 +15,7 @@ RUN addgroup -S -g 10001 app \
     && adduser -S -D -H -u 10001 -G app app
 COPY --from=build /out/keycloak-outline-group-sync /usr/local/bin/keycloak-outline-group-sync
 USER 10001:10001
+# Reports the last Sync Run. Only the long-running service records one.
+HEALTHCHECK --start-period=60s --start-interval=2s --interval=15s --timeout=5s --retries=3 \
+    CMD ["/usr/local/bin/keycloak-outline-group-sync", "--healthcheck"]
 ENTRYPOINT ["/usr/local/bin/keycloak-outline-group-sync"]

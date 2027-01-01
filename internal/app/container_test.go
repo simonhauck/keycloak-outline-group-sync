@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const containerImage = "keycloak-outline-group-sync:test"
@@ -85,4 +86,48 @@ func TestContainerImageRunsOnceAgainstFakes(t *testing.T) {
 		ExternalID: "keycloak:test:roles-client:role-uuid",
 	}})
 	assertMembers(t, ol, "created-group-1", []string{"outline-alice"})
+}
+
+func TestContainerImageReportsSyncHealth(t *testing.T) {
+	buildContainerImage(t)
+
+	for _, test := range []struct {
+		want     string
+		failures int
+	}{
+		{"healthy", 0},
+		{"unhealthy", 1_000_000},
+	} {
+		t.Run(test.want, func(t *testing.T) {
+			kc := newFakeKeycloak(t, nil)
+			ol := newFakeOutline(t)
+			ol.failNextListGroups(test.failures)
+
+			// The image's own check, only polled faster.
+			args := []string{"run", "-d", "--network", "host", "--health-start-period", "1s", "--health-interval", "1s"}
+			for _, pair := range serviceEnv(kc, ol) {
+				args = append(args, "-e", pair)
+			}
+			raw, err := exec.Command("docker", append(args, containerImage)...).Output()
+			if err != nil {
+				t.Fatalf("docker run: %v", err)
+			}
+			id := strings.TrimSpace(string(raw))
+			t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", id).Run() })
+
+			deadline := time.Now().Add(30 * time.Second)
+			for {
+				status, err := exec.Command("docker", "inspect", "-f", "{{.State.Health.Status}}", id).Output()
+				if err != nil {
+					t.Fatalf("docker inspect: %v", err)
+				}
+				if got := strings.TrimSpace(string(status)); got == test.want {
+					return
+				} else if time.Now().After(deadline) {
+					t.Fatalf("container health is %q, want %q", got, test.want)
+				}
+				time.Sleep(200 * time.Millisecond)
+			}
+		})
+	}
 }

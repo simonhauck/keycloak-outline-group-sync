@@ -52,6 +52,18 @@ All configuration comes from environment variables; there is no config file.
 
 Missing or invalid settings fail fast at startup with an error naming the setting. `KEYCLOAK_URL` and `OUTLINE_URL` must use `http` or `https`. A `TEAM_ROLE_*` role name that does not exist on the roles client aborts the Sync Run before any write, and so does a name listed under two Team Roles.
 
+## Health check
+
+The image has a built-in Docker health check, so no configuration is needed. The container is `unhealthy` when the last Sync Run failed, and `healthy` again after the next successful one. Show the cause with:
+
+```sh
+docker inspect -f '{{range .State.Health.Log}}{{.Output}}{{end}}' <container>
+```
+
+- `docker compose up --wait` fails while Sync Runs fail.
+- A first sync that needs several runs is `unhealthy` until it completes.
+- The result is stored in `/tmp`; with a read-only root filesystem, mount a tmpfs there.
+
 ## How it works
 
 - The Sync Service polls Keycloak and reads every Client Role of the roles client, plus each user's effective client role mappings — direct assignments and roles inherited through Keycloak Groups and their ancestors.
@@ -93,6 +105,8 @@ Create a confidential client with **Service accounts enabled** (client credentia
 - `view-users` — list users and read their role mappings
 - `view-clients` — resolve the roles client and list its Client Roles
 
+From Keycloak 26.8.2 on, also add the client scope `kc-admin-api` to this client as a **default** scope. Without it the Admin API answers `401 Unauthorized`.
+
 `e2e/provision.sh` is a complete, working example of the realm, roles, groups and service account setup, driven by `kcadm.sh`.
 
 ## Outline setup
@@ -107,6 +121,7 @@ Notes:
 
 ## Troubleshooting
 
+- **`client lookup returned status 401`.** The sync client lacks the `kc-admin-api` client scope, which Keycloak requires from 26.8.2 on. See [Sync service account](#4-sync-service-account).
 - **A user is not added.** Look for a `skipping Keycloak user` warning: the user may be disabled, have no email, share an email with another user, or have no Outline Account yet.
 - **Everyone became a Viewer.** No `TEAM_ROLE_*` signal is configured, so every Managed Account falls back to `TEAM_ROLE_FALLBACK`. Configure the signals, or change the fallback.
 - **Team Role writes fail with an authorization error.** Outline versions that gate guest access reject `Guest` without the Guests entitlement; Community self-hosted instances should use `TEAM_ROLE_FALLBACK=viewer` (or `member`).

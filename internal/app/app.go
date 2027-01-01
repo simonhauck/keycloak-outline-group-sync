@@ -39,7 +39,8 @@ func RunOnce(ctx context.Context) error {
 
 // Run runs the Sync Service: a Sync Run at startup, then another on every
 // SYNC_INTERVAL tick until ctx is cancelled. Failed runs are logged and do not
-// stop the loop; Run returns nil once ctx is done.
+// stop the loop; Run returns nil once ctx is done. The result of each run is
+// recorded for CheckHealth.
 func Run(ctx context.Context) error {
 	cfg, err := loadConfig()
 	if err != nil {
@@ -47,12 +48,23 @@ func Run(ctx context.Context) error {
 	}
 	logger := newLogger(cfg.logLevel)
 
+	if err := clearSyncRunResult(); err != nil {
+		return fmt.Errorf("clearing the previous health state: %w", err)
+	}
+
 	ticker := time.NewTicker(cfg.syncInterval)
 	defer ticker.Stop()
 
 	for {
-		if err := runSync(ctx, cfg, logger); err != nil && (ctx.Err() == nil || !errors.Is(err, context.Canceled)) {
+		err := runSync(ctx, cfg, logger)
+		interrupted := ctx.Err() != nil && errors.Is(err, context.Canceled)
+		if err != nil && !interrupted {
 			logger.Error("sync run failed", "error", err)
+		}
+		if !interrupted {
+			if err := recordSyncRunResult(err); err != nil {
+				logger.Error("recording the health state failed", "error", err)
+			}
 		}
 		select {
 		case <-ctx.Done():
